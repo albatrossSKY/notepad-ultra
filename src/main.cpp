@@ -25,7 +25,7 @@ static void CreateNavigationToolbar(HWND hWnd) {
 
     g_hToolbarWnd = ::CreateWindowExW(
         0, TOOLBARCLASSNAMEW, NULL,
-        WS_CHILD | WS_VISIBLE | TBSTYLE_FLAT | TBSTYLE_TOOLTIPS | CCS_NORESIZE | CCS_NODIVIDER,
+        WS_CHILD | WS_VISIBLE | TBSTYLE_FLAT | TBSTYLE_TOOLTIPS | CCS_TOP | WS_CLIPSIBLINGS,
         0, 0, 0, 0,
         hWnd, (HMENU)IDC_TOOLBAR,
         hInstance, NULL
@@ -39,27 +39,32 @@ static void CreateNavigationToolbar(HWND hWnd) {
     TBADDBITMAP tbab;
     tbab.hInst = HINST_COMMCTRL;
     tbab.nID = IDB_STD_SMALLCOLOR;
-    ::SendMessageW(g_hToolbarWnd, TB_ADDBITMAP, 0, (LPARAM)&tbab);
+    ::SendMessageW(g_hToolbarWnd, TB_ADDBITMAP, 15, (LPARAM)&tbab);
+
+    // String table for buttons
+    wchar_t strings[] = L"New\0Open\0Save\0Save As\0Close\0Find\0Replace\0Undo\0Redo\0Duplicate\0Theme\0\0";
+    INT_PTR strOffset = ::SendMessageW(g_hToolbarWnd, TB_ADDSTRINGW, 0, (LPARAM)strings);
 
     TBBUTTON tbButtons[] = {
-        { STD_FILENEW, IDM_FILE_NEW, TBSTATE_ENABLED, BTNS_BUTTON, {0}, 0, (INT_PTR)L"New File" },
-        { STD_FILEOPEN, IDM_FILE_OPEN, TBSTATE_ENABLED, BTNS_BUTTON, {0}, 0, (INT_PTR)L"Open File" },
-        { STD_FILESAVE, IDM_FILE_SAVE, TBSTATE_ENABLED, BTNS_BUTTON, {0}, 0, (INT_PTR)L"Save" },
-        { STD_FILESAVE, IDM_FILE_SAVEAS, TBSTATE_ENABLED, BTNS_BUTTON, {0}, 0, (INT_PTR)L"Save As" },
-        { STD_DELETE, IDM_FILE_CLOSE, TBSTATE_ENABLED, BTNS_BUTTON, {0}, 0, (INT_PTR)L"Close Tab" },
-        { 0, 0, TBSTATE_ENABLED, BTNS_SEP, {0}, 0, 0 },
-        { STD_FIND, IDM_EDIT_FIND, TBSTATE_ENABLED, BTNS_BUTTON, {0}, 0, (INT_PTR)L"Find" },
-        { STD_REPLACE, IDM_EDIT_REPLACE, TBSTATE_ENABLED, BTNS_BUTTON, {0}, 0, (INT_PTR)L"Replace" },
-        { 0, 0, TBSTATE_ENABLED, BTNS_SEP, {0}, 0, 0 },
-        { STD_UNDO, IDM_EDIT_UNDO, TBSTATE_ENABLED, BTNS_BUTTON, {0}, 0, (INT_PTR)L"Undo" },
-        { STD_REDOW, IDM_EDIT_REDO, TBSTATE_ENABLED, BTNS_BUTTON, {0}, 0, (INT_PTR)L"Redo" },
-        { STD_COPY, IDM_EDIT_DUPLICATE, TBSTATE_ENABLED, BTNS_BUTTON, {0}, 0, (INT_PTR)L"Duplicate Line" },
-        { 0, 0, TBSTATE_ENABLED, BTNS_SEP, {0}, 0, 0 },
-        { STD_PROPERTIES, IDM_VIEW_DARKTHEME, TBSTATE_ENABLED, BTNS_BUTTON, {0}, 0, (INT_PTR)L"Toggle Theme" }
+        { STD_FILENEW,  IDM_FILE_NEW,       TBSTATE_ENABLED, BTNS_BUTTON | BTNS_SHOWTEXT, {0}, 0, strOffset + 0 },
+        { STD_FILEOPEN, IDM_FILE_OPEN,      TBSTATE_ENABLED, BTNS_BUTTON | BTNS_SHOWTEXT, {0}, 0, strOffset + 1 },
+        { STD_FILESAVE, IDM_FILE_SAVE,      TBSTATE_ENABLED, BTNS_BUTTON | BTNS_SHOWTEXT, {0}, 0, strOffset + 2 },
+        { STD_FILESAVE, IDM_FILE_SAVEAS,    TBSTATE_ENABLED, BTNS_BUTTON | BTNS_SHOWTEXT, {0}, 0, strOffset + 3 },
+        { STD_DELETE,   IDM_FILE_CLOSE,     TBSTATE_ENABLED, BTNS_BUTTON | BTNS_SHOWTEXT, {0}, 0, strOffset + 4 },
+        { 0, 0, TBSTATE_ENABLED, BTNS_SEP, {0}, 0, -1 },
+        { STD_FIND,     IDM_EDIT_FIND,      TBSTATE_ENABLED, BTNS_BUTTON | BTNS_SHOWTEXT, {0}, 0, strOffset + 5 },
+        { STD_REPLACE,  IDM_EDIT_REPLACE,   TBSTATE_ENABLED, BTNS_BUTTON | BTNS_SHOWTEXT, {0}, 0, strOffset + 6 },
+        { 0, 0, TBSTATE_ENABLED, BTNS_SEP, {0}, 0, -1 },
+        { STD_UNDO,     IDM_EDIT_UNDO,      TBSTATE_ENABLED, BTNS_BUTTON | BTNS_SHOWTEXT, {0}, 0, strOffset + 7 },
+        { STD_REDOW,    IDM_EDIT_REDO,      TBSTATE_ENABLED, BTNS_BUTTON | BTNS_SHOWTEXT, {0}, 0, strOffset + 8 },
+        { STD_COPY,     IDM_EDIT_DUPLICATE, TBSTATE_ENABLED, BTNS_BUTTON | BTNS_SHOWTEXT, {0}, 0, strOffset + 9 },
+        { 0, 0, TBSTATE_ENABLED, BTNS_SEP, {0}, 0, -1 },
+        { STD_PROPERTIES, IDM_VIEW_DARKTHEME, TBSTATE_ENABLED, BTNS_BUTTON | BTNS_SHOWTEXT, {0}, 0, strOffset + 10 }
     };
 
     ::SendMessageW(g_hToolbarWnd, TB_ADDBUTTONSW, sizeof(tbButtons) / sizeof(TBBUTTON), (LPARAM)tbButtons);
     ::SendMessageW(g_hToolbarWnd, TB_AUTOSIZE, 0, 0);
+    ::ShowWindow(g_hToolbarWnd, SW_SHOW);
 }
 
 static void UpdateStatusBar() {
@@ -165,6 +170,7 @@ LRESULT CALLBACK MainWndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
             RECT rcTb;
             ::GetWindowRect(g_hToolbarWnd, &rcTb);
             toolbarHeight = rcTb.bottom - rcTb.top;
+            if (toolbarHeight <= 0) toolbarHeight = 28;
         }
 
         int statusHeight = 0;
