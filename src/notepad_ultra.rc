@@ -1,0 +1,85 @@
+#include <windows.h>
+#include "resource.h"
+
+IDR_MAIN_MENU MENU
+BEGIN
+    POPUP "&File"
+    BEGIN
+        MENUITEM "&New\tCtrl+N",           IDM_FILE_NEW
+        MENUITEM "&Open...\tCtrl+O",        IDM_FILE_OPEN
+        MENUITEM "&Save\tCtrl+S",           IDM_FILE_SAVE
+        MENUITEM "Save &As...\tCtrl+Shift+S", IDM_FILE_SAVEAS
+        MENUITEM "&Close Tab\tCtrl+W",     IDM_FILE_CLOSE
+        MENUITEM SEPARATOR
+        MENUITEM "E&xit\tAlt+F4",           IDM_FILE_EXIT
+    END
+    POPUP "&Edit"
+    BEGIN
+        MENUITEM "&Undo\tCtrl+Z",           IDM_EDIT_UNDO
+        MENUITEM "&Redo\tCtrl+Y",           IDM_EDIT_REDO
+        MENUITEM SEPARATOR
+        MENUITEM "Cu&t\tCtrl+X",            IDM_EDIT_CUT
+        MENUITEM "&Copy\tCtrl+C",           IDM_EDIT_COPY
+        MENUITEM "&Paste\tCtrl+V",          IDM_EDIT_PASTE
+        MENUITEM "Select &All\tCtrl+A",     IDM_EDIT_SELECTALL
+        MENUITEM SEPARATOR
+        MENUITEM "Duplicate Line\tCtrl+D",  IDM_EDIT_DUPLICATE
+        MENUITEM "Move Line Up\tAlt+Up",    IDM_EDIT_MOVEUP
+        MENUITEM "Move Line Down\tAlt+Down",IDM_EDIT_MOVEDOWN
+        MENUITEM SEPARATOR
+        MENUITEM "&Find...\tCtrl+F",        IDM_EDIT_FIND
+        MENUITEM "&Replace...\tCtrl+H",     IDM_EDIT_REPLACE
+    END
+    POPUP "&View"
+    BEGIN
+        MENUITEM "Word &Wrap",              IDM_VIEW_WRAP
+        MENUITEM "&Dark Mode",              IDM_VIEW_DARKTHEME
+    END
+    POPUP "&Language"
+    BEGIN
+        MENUITEM "Plain Text",              IDM_LANG_PLAIN
+        MENUITEM "C / C++",                 IDM_LANG_CPP
+        MENUITEM "Python",                  IDM_LANG_PYTHON
+        MENUITEM "HTML",                    IDM_LANG_HTML
+        MENUITEM "JavaScript",              IDM_LANG_JS
+        MENUITEM "JSON",                    IDM_LANG_JSON
+        MENUITEM "CSS",                     IDM_LANG_CSS
+        MENUITEM "Markdown",                IDM_LANG_MARKDOWN
+        MENUITEM "XML",                     IDM_LANG_XML
+    END
+    POPUP "&Help"
+    BEGIN
+        MENUITEM "&About Notepad Ultra",    IDM_HELP_ABOUT
+    END
+END
+
+IDR_ACCELERATOR ACCELERATORS
+BEGIN
+    "N", IDM_FILE_NEW,       VIRTKEY, CONTROL
+    "O", IDM_FILE_OPEN,      VIRTKEY, CONTROL
+    "S", IDM_FILE_SAVE,      VIRTKEY, CONTROL
+    "W", IDM_FILE_CLOSE,     VIRTKEY, CONTROL
+    "F", IDM_EDIT_FIND,      VIRTKEY, CONTROL
+    "H", IDM_EDIT_REPLACE,   VIRTKEY, CONTROL
+    "D", IDM_EDIT_DUPLICATE, VIRTKEY, CONTROL
+    VK_UP, IDM_EDIT_MOVEUP,   VIRTKEY, ALT
+    VK_DOWN, IDM_EDIT_MOVEDOWN, VIRTKEY, ALT
+END
+
+IDD_FIND_REPLACE DIALOGEX 0, 0, 240, 100
+STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Find & Replace"
+FONT 8, "MS Shell Dlg", 400, 0, 0x1
+BEGIN
+    LTEXT           "Find what:",IDC_STATIC,7,10,40,8
+    EDITTEXT        IDC_FIND_TEXT,55,7,115,14,ES_AUTOHSCROLL
+    LTEXT           "Replace with:",IDC_STATIC,7,28,45,8
+    EDITTEXT        IDC_REPLACE_TEXT,55,25,115,14,ES_AUTOHSCROLL
+    CONTROL         "Match case",IDC_MATCH_CASE,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,47,55,10
+    CONTROL         "Match whole word",IDC_WHOLE_WORD,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,60,75,10
+    CONTROL         "Regular expressions",IDC_USE_REGEX,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,73,85,10
+    DEFPUSHBUTTON   "Find Next",IDC_BTN_FINDNEXT,177,7,56,14
+    PUSHBUTTON      "Replace",IDC_BTN_REPLACE,177,25,56,14
+    PUSHBUTTON      "Replace All",IDC_BTN_REPLACEALL,177,43,56,14
+    PUSHBUTTON      "Cancel",IDCANCEL,177,61,56,14
+END

@@ -1,0 +1,13 @@
+# Ignore dependencies source zip/extracted folders
+scintilla.zip
+lexilla.zip
+scintilla/
+lexilla/
+
+# Build artifacts
+*.obj
+*.res
+*.exp
+*.lib
+
+# Keep NotepadUltra.exe if desired, or release build
