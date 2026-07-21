@@ -1,4 +1,6 @@
 #include "tab_manager.hpp"
+#include "resource.h"
+#include <shellapi.h>
 
 TabManager::TabManager() {}
 TabManager::~TabManager() {}
@@ -26,7 +28,6 @@ bool TabManager::Create(HWND hParent, int id) {
 
     if (!m_hTabWnd) return false;
 
-    // Set font to Segoe UI / System
     HFONT hFont = ::CreateFontW(-12, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
         DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
         CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI");
@@ -99,15 +100,13 @@ int TabManager::AddTab(const std::wstring& title, const std::wstring& filePath) 
 void TabManager::CloseTab(int index) {
     if (index < 0 || index >= (int)m_tabs.size()) return;
 
-    // Destroy associated editor
     m_tabs[index]->editor->Destroy();
     m_tabs.erase(m_tabs.begin() + index);
-
     TabCtrl_DeleteItem(m_hTabWnd, index);
 
     if (m_tabs.empty()) {
         m_activeIndex = -1;
-        AddTab(); // Ensure at least one tab is open
+        AddTab();
     } else {
         int nextIndex = m_activeIndex;
         if (nextIndex >= (int)m_tabs.size()) {
@@ -115,6 +114,21 @@ void TabManager::CloseTab(int index) {
         }
         m_activeIndex = -1;
         SelectTab(nextIndex);
+    }
+}
+
+void TabManager::CloseOtherTabs(int keepIndex) {
+    if (keepIndex < 0 || keepIndex >= (int)m_tabs.size()) return;
+    for (int i = (int)m_tabs.size() - 1; i >= 0; --i) {
+        if (i != keepIndex) {
+            CloseTab(i);
+        }
+    }
+}
+
+void TabManager::CloseAllTabs() {
+    for (int i = (int)m_tabs.size() - 1; i >= 0; --i) {
+        CloseTab(i);
     }
 }
 
@@ -127,21 +141,38 @@ void TabManager::SelectTab(int index) {
     LayoutEditors();
 }
 
-EditorView* TabManager::GetActiveEditor() {
-    return GetEditor(m_activeIndex);
+void TabManager::CopyFilePath(int index) {
+    TabItem* item = GetTabItem(index);
+    if (!item || item->filePath.empty()) return;
+
+    if (::OpenClipboard(m_hParentWnd)) {
+        ::EmptyClipboard();
+        size_t bytes = (item->filePath.length() + 1) * sizeof(wchar_t);
+        HGLOBAL hMem = ::GlobalAlloc(GMEM_MOVEABLE, bytes);
+        if (hMem) {
+            memcpy(::GlobalLock(hMem), item->filePath.c_str(), bytes);
+            ::GlobalUnlock(hMem);
+            ::SetClipboardData(CF_UNICODETEXT, hMem);
+        }
+        ::CloseClipboard();
+    }
 }
 
+void TabManager::OpenContainingFolder(int index) {
+    TabItem* item = GetTabItem(index);
+    if (!item || item->filePath.empty()) return;
+
+    std::wstring param = L"/select,\"" + item->filePath + L"\"";
+    ::ShellExecuteW(NULL, L"open", L"explorer.exe", param.c_str(), NULL, SW_SHOWNORMAL);
+}
+
+EditorView* TabManager::GetActiveEditor() { return GetEditor(m_activeIndex); }
 EditorView* TabManager::GetEditor(int index) {
-    if (index >= 0 && index < (int)m_tabs.size()) {
-        return m_tabs[index]->editor.get();
-    }
+    if (index >= 0 && index < (int)m_tabs.size()) return m_tabs[index]->editor.get();
     return nullptr;
 }
-
 TabItem* TabManager::GetTabItem(int index) {
-    if (index >= 0 && index < (int)m_tabs.size()) {
-        return m_tabs[index].get();
-    }
+    if (index >= 0 && index < (int)m_tabs.size()) return m_tabs[index].get();
     return nullptr;
 }
 
@@ -165,8 +196,37 @@ void TabManager::UpdateActiveTabTitle() {
 void TabManager::SetDarkMode(bool enable) {
     m_darkMode = enable;
     for (auto& tab : m_tabs) {
-        if (tab->editor) {
-            tab->editor->SetDarkMode(enable);
+        if (tab->editor) tab->editor->SetDarkMode(enable);
+    }
+}
+
+int TabManager::HitTestTab(POINT ptClient) {
+    TCHITTESTINFO hti;
+    hti.pt = ptClient;
+    hti.flags = 0;
+    return TabCtrl_HitTest(m_hTabWnd, &hti);
+}
+
+void TabManager::ShowContextMenu(POINT ptScreen) {
+    POINT ptClient = ptScreen;
+    ::ScreenToClient(m_hTabWnd, &ptClient);
+    int index = HitTestTab(ptClient);
+    if (index < 0) index = m_activeIndex;
+
+    HINSTANCE hInstance = (HINSTANCE)::GetWindowLongPtr(m_hParentWnd, GWLP_HINSTANCE);
+    HMENU hMenuLoaded = ::LoadMenuW(hInstance, MAKEINTRESOURCEW(IDR_TAB_CONTEXT_MENU));
+    if (!hMenuLoaded) return;
+
+    HMENU hSubMenu = ::GetSubMenu(hMenuLoaded, 0);
+    if (hSubMenu) {
+        int cmd = ::TrackPopupMenu(hSubMenu, TPM_RETURNCMD | TPM_RIGHTBUTTON, ptScreen.x, ptScreen.y, 0, m_hParentWnd, NULL);
+        switch (cmd) {
+        case IDM_TAB_CLOSE: CloseTab(index); break;
+        case IDM_TAB_CLOSEOTHERS: CloseOtherTabs(index); break;
+        case IDM_TAB_CLOSEALL: CloseAllTabs(); break;
+        case IDM_TAB_COPYPATH: CopyFilePath(index); break;
+        case IDM_TAB_OPENEXPLORER: OpenContainingFolder(index); break;
         }
     }
+    ::DestroyMenu(hMenuLoaded);
 }

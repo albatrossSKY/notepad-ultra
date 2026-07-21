@@ -1,17 +1,14 @@
 #include "editor_view.hpp"
 #include <fstream>
 #include <sstream>
+#include <algorithm>
 #include "SciLexer.h"
 #include "Lexilla.h"
 
-// Scintilla static class registration
 extern "C" int Scintilla_RegisterClasses(void *hInstance);
 
 EditorView::EditorView() {}
-
-EditorView::~EditorView() {
-    Destroy();
-}
+EditorView::~EditorView() { Destroy(); }
 
 LRESULT EditorView::SendSci(UINT msg, WPARAM wParam, LPARAM lParam) const {
     if (!m_hWnd) return 0;
@@ -61,10 +58,8 @@ void EditorView::Focus() {
 }
 
 void EditorView::SetupBaseStyles() {
-    // UTF-8 code page
     SendSci(SCI_SETCODEPAGE, SC_CP_UTF8);
 
-    // Font setup
     SendSci(SCI_STYLESETFONT, STYLE_DEFAULT, (LPARAM)"Consolas");
     SendSci(SCI_STYLESETSIZE, STYLE_DEFAULT, 11);
     SendSci(SCI_STYLECLEARALL);
@@ -73,10 +68,51 @@ void EditorView::SetupBaseStyles() {
     SendSci(SCI_SETMARGINTYPEN, 0, SC_MARGIN_NUMBER);
     SendSci(SCI_SETMARGINWIDTHN, 0, 48);
 
-    // Caret line highlight
+    // Folding margin (margin 1)
+    ConfigureFolding();
+
+    // Indentation guides
+    SendSci(SCI_SETINDENTATIONGUIDES, SC_IV_LOOKBOTH);
+
+    // Caret line & tabs
     SendSci(SCI_SETCARETLINEVISIBLE, TRUE);
     SendSci(SCI_SETTABWIDTH, 4);
     SendSci(SCI_SETUSETABS, FALSE);
+
+    // Occurrence Indicator (Indicator 0)
+    SendSci(SCI_INDICSETSTYLE, 0, INDIC_ROUNDBOX);
+    SendSci(SCI_INDICSETFORE, 0, RGB(0, 122, 204));
+    SendSci(SCI_INDICSETALPHA, 0, 80);
+    SendSci(SCI_INDICSETOUTLINEALPHA, 0, 200);
+}
+
+void EditorView::ConfigureFolding() {
+    if (m_foldingEnabled) {
+        SendSci(SCI_SETPROPERTY, (WPARAM)"fold", (LPARAM)"1");
+        SendSci(SCI_SETPROPERTY, (WPARAM)"fold.compact", (LPARAM)"0");
+        SendSci(SCI_SETPROPERTY, (WPARAM)"fold.comment", (LPARAM)"1");
+        SendSci(SCI_SETPROPERTY, (WPARAM)"fold.html", (LPARAM)"1");
+
+        SendSci(SCI_SETMARGINTYPEN, 1, SC_MARGIN_SYMBOL);
+        SendSci(SCI_SETMARGINMASKN, 1, SC_MASK_FOLDERS);
+        SendSci(SCI_SETMARGINWIDTHN, 1, 16);
+        SendSci(SCI_SETMARGINSENSITIVEN, 1, TRUE);
+
+        SendSci(SCI_MARKERDEFINE, SC_MARKNUM_FOLDEROPEN, SC_MARK_BOXMINUS);
+        SendSci(SCI_MARKERDEFINE, SC_MARKNUM_FOLDER, SC_MARK_BOXPLUS);
+        SendSci(SCI_MARKERDEFINE, SC_MARKNUM_FOLDERSUB, SC_MARK_VLINE);
+        SendSci(SCI_MARKERDEFINE, SC_MARKNUM_FOLDERTAIL, SC_MARK_LCORNER);
+        SendSci(SCI_MARKERDEFINE, SC_MARKNUM_FOLDEREND, SC_MARK_BOXPLUSCONNECTED);
+        SendSci(SCI_MARKERDEFINE, SC_MARKNUM_FOLDEROPENMID, SC_MARK_BOXMINUSCONNECTED);
+        SendSci(SCI_MARKERDEFINE, SC_MARKNUM_FOLDERMIDTAIL, SC_MARK_TCORNER);
+    } else {
+        SendSci(SCI_SETMARGINWIDTHN, 1, 0);
+    }
+}
+
+void EditorView::ToggleFolding() {
+    m_foldingEnabled = !m_foldingEnabled;
+    ConfigureFolding();
 }
 
 void EditorView::SetDarkMode(bool enable) {
@@ -101,7 +137,14 @@ void EditorView::ApplyThemeStyles() {
     SendSci(SCI_SETCARETLINEBACK, caretLineBg);
     SendSci(SCI_SETCARETFORE, fg);
 
-    // Re-apply language styling if active
+    // Folding markers colors
+    COLORREF foldBg = m_darkMode ? RGB(45, 45, 48) : RGB(220, 220, 220);
+    COLORREF foldFg = m_darkMode ? RGB(160, 160, 160) : RGB(80, 80, 80);
+    for (int i = 25; i <= 31; ++i) {
+        SendSci(SCI_MARKERSETFORE, i, foldBg);
+        SendSci(SCI_MARKERSETBACK, i, foldFg);
+    }
+
     SetLanguage(m_language);
 }
 
@@ -125,13 +168,11 @@ void EditorView::SetLanguage(const std::string& language) {
         SendSci(SCI_SETILEXER, 0, 0);
     }
 
-    // Configure common lexer styles based on theme
     COLORREF kwColor = m_darkMode ? RGB(86, 156, 214) : RGB(0, 0, 255);
     COLORREF strColor = m_darkMode ? RGB(206, 145, 120) : RGB(163, 21, 21);
     COLORREF commentColor = m_darkMode ? RGB(106, 153, 85) : RGB(0, 128, 0);
     COLORREF numColor = m_darkMode ? RGB(181, 206, 168) : RGB(9, 134, 88);
 
-    // CPP / JS / JSON
     SendSci(SCI_STYLESETFORE, SCE_C_WORD, kwColor);
     SendSci(SCI_STYLESETFORE, SCE_C_WORD2, kwColor);
     SendSci(SCI_STYLESETFORE, SCE_C_STRING, strColor);
@@ -139,13 +180,11 @@ void EditorView::SetLanguage(const std::string& language) {
     SendSci(SCI_STYLESETFORE, SCE_C_COMMENTLINE, commentColor);
     SendSci(SCI_STYLESETFORE, SCE_C_NUMBER, numColor);
 
-    // Python
     SendSci(SCI_STYLESETFORE, SCE_P_WORD, kwColor);
     SendSci(SCI_STYLESETFORE, SCE_P_STRING, strColor);
     SendSci(SCI_STYLESETFORE, SCE_P_COMMENTLINE, commentColor);
     SendSci(SCI_STYLESETFORE, SCE_P_NUMBER, numColor);
 
-    // HTML / XML
     SendSci(SCI_STYLESETFORE, SCE_H_TAG, kwColor);
     SendSci(SCI_STYLESETFORE, SCE_H_ATTRIBUTE, m_darkMode ? RGB(156, 220, 254) : RGB(255, 0, 0));
     SendSci(SCI_STYLESETFORE, SCE_H_DOUBLESTRING, strColor);
@@ -177,7 +216,6 @@ bool EditorView::LoadFromFile(const std::wstring& filePath) {
     m_filePath = filePath;
     SendSci(SCI_SETSAVEPOINT);
 
-    // Auto-detect language by file extension
     size_t dotPos = filePath.find_last_of(L'.');
     if (dotPos != std::wstring::npos) {
         std::wstring ext = filePath.substr(dotPos + 1);
@@ -206,15 +244,8 @@ bool EditorView::SaveToFile(const std::wstring& filePath) {
     return true;
 }
 
-bool EditorView::IsModified() const {
-    return SendSci(SCI_GETMODIFY) != 0;
-}
-
-void EditorView::SetModified(bool modified) {
-    if (!modified) {
-        SendSci(SCI_SETSAVEPOINT);
-    }
-}
+bool EditorView::IsModified() const { return SendSci(SCI_GETMODIFY) != 0; }
+void EditorView::SetModified(bool modified) { if (!modified) SendSci(SCI_SETSAVEPOINT); }
 
 void EditorView::Undo() { SendSci(SCI_UNDO); }
 void EditorView::Redo() { SendSci(SCI_REDO); }
@@ -223,21 +254,113 @@ void EditorView::Copy() { SendSci(SCI_COPY); }
 void EditorView::Paste() { SendSci(SCI_PASTE); }
 void EditorView::SelectAll() { SendSci(SCI_SELECTALL); }
 
-void EditorView::DuplicateLine() {
-    SendSci(SCI_SELECTIONDUPLICATE);
+void EditorView::DuplicateLine() { SendSci(SCI_SELECTIONDUPLICATE); }
+void EditorView::MoveLineUp() { SendSci(SCI_MOVESELECTEDLINESUP); }
+void EditorView::MoveLineDown() { SendSci(SCI_MOVESELECTEDLINESDOWN); }
+
+void EditorView::MakeUppercase() { SendSci(SCI_UPPERCASE); }
+void EditorView::MakeLowercase() { SendSci(SCI_LOWERCASE); }
+
+void EditorView::TrimTrailingWhitespace() {
+    SendSci(SCI_BEGINUNDOACTION);
+    int lineCount = GetLineCount();
+    for (int i = 0; i < lineCount; ++i) {
+        LRESULT lineStart = SendSci(SCI_POSITIONFROMLINE, i);
+        LRESULT lineLen = SendSci(SCI_LINELENGTH, i);
+        LRESULT lineEnd = lineStart + lineLen;
+
+        while (lineEnd > lineStart) {
+            char ch = (char)SendSci(SCI_GETCHARAT, lineEnd - 1);
+            if (ch == ' ' || ch == '\t') {
+                lineEnd--;
+            } else {
+                break;
+            }
+        }
+        if (lineStart + lineLen > lineEnd) {
+            SendSci(SCI_SETTARGETSTART, lineEnd);
+            SendSci(SCI_SETTARGETEND, lineStart + lineLen);
+            SendSci(SCI_REPLACETARGET, 0, (LPARAM)"");
+        }
+    }
+    SendSci(SCI_ENDUNDOACTION);
 }
 
-void EditorView::MoveLineUp() {
-    SendSci(SCI_MOVESELECTEDLINESUP);
-}
-
-void EditorView::MoveLineDown() {
-    SendSci(SCI_MOVESELECTEDLINESDOWN);
-}
+void EditorView::ZoomIn() { SendSci(SCI_ZOOMIN); }
+void EditorView::ZoomOut() { SendSci(SCI_ZOOMOUT); }
+void EditorView::ResetZoom() { SendSci(SCI_SETZOOM, 0); }
+int EditorView::GetZoom() const { return (int)SendSci(SCI_GETZOOM); }
 
 void EditorView::ToggleWordWrap() {
     m_wordWrap = !m_wordWrap;
     SendSci(SCI_SETWRAPMODE, m_wordWrap ? SC_WRAP_WORD : SC_WRAP_NONE);
+}
+
+int EditorView::GetCaretLine() const {
+    LRESULT pos = SendSci(SCI_GETCURRENTPOS);
+    return (int)SendSci(SCI_LINEFROMPOSITION, pos) + 1;
+}
+
+int EditorView::GetCaretColumn() const {
+    LRESULT pos = SendSci(SCI_GETCURRENTPOS);
+    return (int)SendSci(SCI_GETCOLUMN, pos) + 1;
+}
+
+int EditorView::GetLineCount() const { return (int)SendSci(SCI_GETLINECOUNT); }
+int EditorView::GetTextLength() const { return (int)SendSci(SCI_GETTEXTLENGTH); }
+
+void EditorView::HighlightOccurrences() {
+    LRESULT selStart = SendSci(SCI_GETSELECTIONSTART);
+    LRESULT selEnd = SendSci(SCI_GETSELECTIONEND);
+    LRESULT docLen = SendSci(SCI_GETTEXTLENGTH);
+
+    // Clear previous indicators
+    SendSci(SCI_SETINDICATORCURRENT, 0);
+    SendSci(SCI_INDICATORCLEARRANGE, 0, docLen);
+
+    if (selStart == selEnd) return;
+
+    size_t selLen = selEnd - selStart;
+    if (selLen < 2 || selLen > 100) return;
+
+    std::string selText(selLen, '\0');
+    SendSci(SCI_GETSELTEXT, 0, (LPARAM)selText.data());
+
+    SendSci(SCI_SETSEARCHFLAGS, SCFIND_MATCHCASE | SCFIND_WHOLEWORD);
+    SendSci(SCI_SETTARGETSTART, 0);
+    SendSci(SCI_SETTARGETEND, docLen);
+
+    while (SendSci(SCI_SEARCHINTARGET, selLen, (LPARAM)selText.c_str()) != -1) {
+        LRESULT matchStart = SendSci(SCI_GETTARGETSTART);
+        LRESULT matchEnd = SendSci(SCI_GETTARGETEND);
+        SendSci(SCI_INDICATORFILLRANGE, matchStart, matchEnd - matchStart);
+
+        SendSci(SCI_SETTARGETSTART, matchEnd);
+        SendSci(SCI_SETTARGETEND, docLen);
+    }
+}
+
+int EditorView::CountMatches(const std::string& findText, bool matchCase, bool wholeWord, bool useRegex) {
+    if (findText.empty()) return 0;
+
+    int flags = 0;
+    if (matchCase) flags |= SCFIND_MATCHCASE;
+    if (wholeWord) flags |= SCFIND_WHOLEWORD;
+    if (useRegex) flags |= SCFIND_REGEXP | SCFIND_POSIX;
+
+    SendSci(SCI_SETSEARCHFLAGS, flags);
+    LRESULT docLen = SendSci(SCI_GETTEXTLENGTH);
+    SendSci(SCI_SETTARGETSTART, 0);
+    SendSci(SCI_SETTARGETEND, docLen);
+
+    int count = 0;
+    while (SendSci(SCI_SEARCHINTARGET, findText.length(), (LPARAM)findText.c_str()) != -1) {
+        count++;
+        LRESULT targetEnd = SendSci(SCI_GETTARGETEND);
+        SendSci(SCI_SETTARGETSTART, targetEnd);
+        SendSci(SCI_SETTARGETEND, docLen);
+    }
+    return count;
 }
 
 bool EditorView::FindNext(const std::string& findText, bool matchCase, bool wholeWord, bool useRegex, bool searchDown) {
@@ -264,7 +387,6 @@ bool EditorView::FindNext(const std::string& findText, bool matchCase, bool whol
 
     LRESULT pos = SendSci(SCI_SEARCHINTARGET, findText.length(), (LPARAM)findText.c_str());
     if (pos == -1) {
-        // Wrap around search
         if (searchDown) {
             SendSci(SCI_SETTARGETSTART, 0);
             SendSci(SCI_SETTARGETEND, docLen);
@@ -320,7 +442,6 @@ int EditorView::ReplaceAll(const std::string& findText, const std::string& repla
 
     while (SendSci(SCI_SEARCHINTARGET, findText.length(), (LPARAM)findText.c_str()) != -1) {
         LRESULT targetStart = SendSci(SCI_GETTARGETSTART);
-        LRESULT targetEnd = SendSci(SCI_GETTARGETEND);
 
         LRESULT replaceLen = useRegex ? 
             SendSci(SCI_REPLACETARGETRE, replaceText.length(), (LPARAM)replaceText.c_str()) :

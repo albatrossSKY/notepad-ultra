@@ -4,7 +4,6 @@
 #include <string>
 #include <vector>
 
-// Forward declare Scintilla types
 #include "ILexer.h"
 #include "Scintilla.h"
 
@@ -43,6 +42,15 @@ public:
     void MoveLineUp();
     void MoveLineDown();
 
+    void MakeUppercase();
+    void MakeLowercase();
+    void TrimTrailingWhitespace();
+
+    void ZoomIn();
+    void ZoomOut();
+    void ResetZoom();
+    int GetZoom() const;
+
     void SetLanguage(const std::string& language);
     std::string GetLanguage() const { return m_language; }
 
@@ -52,10 +60,21 @@ public:
     void ToggleWordWrap();
     bool IsWordWrap() const { return m_wordWrap; }
 
-    // Search and Replace
+    void ToggleFolding();
+    bool IsFoldingEnabled() const { return m_foldingEnabled; }
+
+    // Status Info Helpers
+    int GetCaretLine() const;
+    int GetCaretColumn() const;
+    int GetLineCount() const;
+    int GetTextLength() const;
+
+    // Occurrence Highlighting & Search
+    void HighlightOccurrences();
     bool FindNext(const std::string& findText, bool matchCase, bool wholeWord, bool useRegex, bool searchDown);
     bool ReplaceCurrent(const std::string& findText, const std::string& replaceText, bool matchCase, bool wholeWord, bool useRegex);
     int ReplaceAll(const std::string& findText, const std::string& replaceText, bool matchCase, bool wholeWord, bool useRegex);
+    int CountMatches(const std::string& findText, bool matchCase, bool wholeWord, bool useRegex);
 
 private:
     HWND m_hWnd = NULL;
@@ -63,8 +82,10 @@ private:
     std::string m_language = "plain";
     bool m_darkMode = true;
     bool m_wordWrap = false;
+    bool m_foldingEnabled = true;
 
     LRESULT SendSci(UINT msg, WPARAM wParam = 0, LPARAM lParam = 0) const;
     void SetupBaseStyles();
     void ApplyThemeStyles();
+    void ConfigureFolding();
 };

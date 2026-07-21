@@ -25,7 +25,12 @@ public:
 
     int AddTab(const std::wstring& title = L"Untitled", const std::wstring& filePath = L"");
     void CloseTab(int index);
+    void CloseOtherTabs(int keepIndex);
+    void CloseAllTabs();
     void SelectTab(int index);
+
+    void CopyFilePath(int index);
+    void OpenContainingFolder(int index);
 
     EditorView* GetActiveEditor();
     EditorView* GetEditor(int index);
@@ -36,6 +41,9 @@ public:
 
     void UpdateActiveTabTitle();
     void SetDarkMode(bool enable);
+
+    void ShowContextMenu(POINT ptScreen);
+    int HitTestTab(POINT ptClient);
 
 private:
     HWND m_hParentWnd = NULL;

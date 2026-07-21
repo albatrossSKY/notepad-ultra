@@ -11,10 +11,38 @@
 #define TIMER_AUTOSAVE 1001
 
 static HWND g_hMainWnd = NULL;
+static HWND g_hStatusWnd = NULL;
 static TabManager g_tabMgr;
 static bool g_darkMode = true;
 
-// File Open/Save Dialog Helpers
+static void UpdateStatusBar() {
+    if (!g_hStatusWnd) return;
+
+    EditorView* editor = g_tabMgr.GetActiveEditor();
+    if (!editor) return;
+
+    wchar_t posBuf[64];
+    swprintf_s(posBuf, L" Ln %d, Col %d", editor->GetCaretLine(), editor->GetCaretColumn());
+    ::SendMessageW(g_hStatusWnd, SB_SETTEXTW, 0, (LPARAM)posBuf);
+
+    wchar_t statsBuf[64];
+    swprintf_s(statsBuf, L" %d lines | %d chars", editor->GetLineCount(), editor->GetTextLength());
+    ::SendMessageW(g_hStatusWnd, SB_SETTEXTW, 1, (LPARAM)statsBuf);
+
+    ::SendMessageW(g_hStatusWnd, SB_SETTEXTW, 2, (LPARAM)L" UTF-8");
+
+    std::string lang = editor->GetLanguage();
+    std::wstring wLang(lang.begin(), lang.end());
+    if (wLang.empty() || wLang == L"plain") wLang = L"Plain Text";
+    else if (wLang == L"cpp") wLang = L"C / C++";
+    else if (wLang == L"python") wLang = L"Python";
+
+    int zoom = 100 + editor->GetZoom() * 10;
+    wchar_t infoBuf[64];
+    swprintf_s(infoBuf, L" %s | %d%%", wLang.c_str(), zoom);
+    ::SendMessageW(g_hStatusWnd, SB_SETTEXTW, 3, (LPARAM)infoBuf);
+}
+
 static bool ShowOpenFileDialog(HWND hWnd, std::wstring& outFilePath) {
     wchar_t szFile[MAX_PATH] = { 0 };
     OPENFILENAMEW ofn = { sizeof(OPENFILENAMEW) };
@@ -49,28 +77,49 @@ static bool ShowSaveFileDialog(HWND hWnd, std::wstring& outFilePath) {
     return false;
 }
 
-// Window Procedure
 LRESULT CALLBACK MainWndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam) {
     switch (uMsg) {
     case WM_CREATE: {
         g_hMainWnd = hWnd;
-        g_tabMgr.Create(hWnd, 2001);
+        g_tabMgr.Create(hWnd, IDC_TABCONTROL);
+
+        // Create Status Bar
+        g_hStatusWnd = ::CreateWindowExW(
+            0, STATUSCLASSNAMEW, NULL,
+            WS_CHILD | WS_VISIBLE | SBARS_SIZEGRIP,
+            0, 0, 0, 0,
+            hWnd, (HMENU)IDC_STATUSBAR,
+            (HINSTANCE)::GetWindowLongPtr(hWnd, GWLP_HINSTANCE), NULL
+        );
+
+        int sbParts[4] = { 160, 360, 480, -1 };
+        ::SendMessageW(g_hStatusWnd, SB_SETPARTS, 4, (LPARAM)sbParts);
 
         // Initialize Session Manager & Restore Session
         SessionManager::Instance().Initialize();
         if (!SessionManager::Instance().RestoreSession(&g_tabMgr)) {
-            g_tabMgr.AddTab(); // Default tab if no session restored
+            g_tabMgr.AddTab();
         }
 
-        // Set 30 second auto-save timer
         ::SetTimer(hWnd, TIMER_AUTOSAVE, 30000, NULL);
+        UpdateStatusBar();
         return 0;
     }
 
     case WM_SIZE: {
         int width = LOWORD(lParam);
         int height = HIWORD(lParam);
-        g_tabMgr.SetBounds(0, 0, width, height);
+
+        int statusHeight = 0;
+        if (g_hStatusWnd) {
+            ::SendMessageW(g_hStatusWnd, WM_SIZE, 0, 0);
+            RECT rcStatus;
+            ::GetWindowRect(g_hStatusWnd, &rcStatus);
+            statusHeight = rcStatus.bottom - rcStatus.top;
+        }
+
+        g_tabMgr.SetBounds(0, 0, width, height - statusHeight);
+        UpdateStatusBar();
         return 0;
     }
 
@@ -83,9 +132,42 @@ LRESULT CALLBACK MainWndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 
     case WM_NOTIFY: {
         LPNMHDR pnmh = (LPNMHDR)lParam;
-        if (pnmh->hwndFrom == g_tabMgr.GetHWND() && pnmh->code == TCN_SELCHANGE) {
-            int sel = TabCtrl_GetCurSel(g_tabMgr.GetHWND());
-            g_tabMgr.SelectTab(sel);
+
+        if (pnmh->hwndFrom == g_tabMgr.GetHWND()) {
+            if (pnmh->code == TCN_SELCHANGE) {
+                int sel = TabCtrl_GetCurSel(g_tabMgr.GetHWND());
+                g_tabMgr.SelectTab(sel);
+                UpdateStatusBar();
+            } else if (pnmh->code == NM_RCLICK) {
+                POINT pt;
+                ::GetCursorPos(&pt);
+                g_tabMgr.ShowContextMenu(pt);
+            } else if (pnmh->code == NM_DBLCLK) {
+                POINT pt;
+                ::GetCursorPos(&pt);
+                POINT ptClient = pt;
+                ::ScreenToClient(g_tabMgr.GetHWND(), &ptClient);
+                if (g_tabMgr.HitTestTab(ptClient) < 0) {
+                    g_tabMgr.AddTab();
+                }
+            }
+        }
+
+        // Scintilla notifications
+        if (pnmh->code == SCN_UPDATEUI) {
+            UpdateStatusBar();
+            EditorView* editor = g_tabMgr.GetActiveEditor();
+            if (editor) {
+                editor->HighlightOccurrences();
+            }
+        } else if (pnmh->code == SCN_MARGINCLICK) {
+            SCNotification* pSCN = (SCNotification*)lParam;
+            if (pSCN->margin == 1) { // Folding margin
+                EditorView* editor = g_tabMgr.GetActiveEditor();
+                if (editor) {
+                    ::SendMessage(editor->GetHWND(), SCI_TOGGLEFOLD, ::SendMessage(editor->GetHWND(), SCI_LINEFROMPOSITION, pSCN->position, 0), 0);
+                }
+            }
         }
         return 0;
     }
@@ -97,15 +179,16 @@ LRESULT CALLBACK MainWndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
         switch (wmId) {
         case IDM_FILE_NEW:
             g_tabMgr.AddTab();
+            UpdateStatusBar();
             break;
 
         case IDM_FILE_OPEN: {
             std::wstring filePath;
             if (ShowOpenFileDialog(hWnd, filePath)) {
-                // Extract title
                 size_t slashPos = filePath.find_last_of(L"\\/");
                 std::wstring title = (slashPos != std::wstring::npos) ? filePath.substr(slashPos + 1) : filePath;
                 g_tabMgr.AddTab(title, filePath);
+                UpdateStatusBar();
             }
             break;
         }
@@ -139,6 +222,7 @@ LRESULT CALLBACK MainWndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 
         case IDM_FILE_CLOSE:
             g_tabMgr.CloseTab(g_tabMgr.GetActiveIndex());
+            UpdateStatusBar();
             break;
 
         case IDM_FILE_EXIT:
@@ -155,6 +239,10 @@ LRESULT CALLBACK MainWndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
         case IDM_EDIT_DUPLICATE: if (editor) editor->DuplicateLine(); break;
         case IDM_EDIT_MOVEUP: if (editor) editor->MoveLineUp(); break;
         case IDM_EDIT_MOVEDOWN: if (editor) editor->MoveLineDown(); break;
+
+        case IDM_EDIT_UPPERCASE: if (editor) editor->MakeUppercase(); break;
+        case IDM_EDIT_LOWERCASE: if (editor) editor->MakeLowercase(); break;
+        case IDM_EDIT_TRIMTRAILING: if (editor) editor->TrimTrailingWhitespace(); break;
 
         case IDM_EDIT_FIND:
             SearchDialog::Instance().Show(hWnd, &g_tabMgr, false);
@@ -173,19 +261,27 @@ LRESULT CALLBACK MainWndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
             g_tabMgr.SetDarkMode(g_darkMode);
             break;
 
-        case IDM_LANG_PLAIN: if (editor) editor->SetLanguage("plain"); break;
-        case IDM_LANG_CPP: if (editor) editor->SetLanguage("cpp"); break;
-        case IDM_LANG_PYTHON: if (editor) editor->SetLanguage("python"); break;
-        case IDM_LANG_HTML: if (editor) editor->SetLanguage("html"); break;
-        case IDM_LANG_JS: if (editor) editor->SetLanguage("javascript"); break;
-        case IDM_LANG_JSON: if (editor) editor->SetLanguage("json"); break;
-        case IDM_LANG_CSS: if (editor) editor->SetLanguage("css"); break;
-        case IDM_LANG_MARKDOWN: if (editor) editor->SetLanguage("markdown"); break;
-        case IDM_LANG_XML: if (editor) editor->SetLanguage("xml"); break;
+        case IDM_VIEW_FOLDING:
+            if (editor) editor->ToggleFolding();
+            break;
+
+        case IDM_VIEW_ZOOMIN: if (editor) { editor->ZoomIn(); UpdateStatusBar(); } break;
+        case IDM_VIEW_ZOOMOUT: if (editor) { editor->ZoomOut(); UpdateStatusBar(); } break;
+        case IDM_VIEW_ZOOMRESET: if (editor) { editor->ResetZoom(); UpdateStatusBar(); } break;
+
+        case IDM_LANG_PLAIN: if (editor) { editor->SetLanguage("plain"); UpdateStatusBar(); } break;
+        case IDM_LANG_CPP: if (editor) { editor->SetLanguage("cpp"); UpdateStatusBar(); } break;
+        case IDM_LANG_PYTHON: if (editor) { editor->SetLanguage("python"); UpdateStatusBar(); } break;
+        case IDM_LANG_HTML: if (editor) { editor->SetLanguage("html"); UpdateStatusBar(); } break;
+        case IDM_LANG_JS: if (editor) { editor->SetLanguage("javascript"); UpdateStatusBar(); } break;
+        case IDM_LANG_JSON: if (editor) { editor->SetLanguage("json"); UpdateStatusBar(); } break;
+        case IDM_LANG_CSS: if (editor) { editor->SetLanguage("css"); UpdateStatusBar(); } break;
+        case IDM_LANG_MARKDOWN: if (editor) { editor->SetLanguage("markdown"); UpdateStatusBar(); } break;
+        case IDM_LANG_XML: if (editor) { editor->SetLanguage("xml"); UpdateStatusBar(); } break;
 
         case IDM_HELP_ABOUT:
             ::MessageBoxW(hWnd,
-                L"Notepad Ultra v1.0\n\n"
+                L"Notepad Ultra v2.0 Modern\n\n"
                 L"A lightweight, portable text editor built with Win32 API and Scintilla.\n"
                 L"Combines Notepad speed with Notepad++ power features.",
                 L"About Notepad Ultra", MB_OK | MB_ICONINFORMATION);
@@ -209,15 +305,19 @@ LRESULT CALLBACK MainWndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 }
 
 int APIENTRY wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPWSTR lpCmdLine, int nCmdShow) {
-    // Enable DPI Awareness V2 if supported
     HMODULE hUser32 = ::GetModuleHandleW(L"user32.dll");
     if (hUser32) {
         typedef BOOL(WINAPI* SetProcessDpiAwarenessContextFn)(HANDLE);
         SetProcessDpiAwarenessContextFn pSetDpi = (SetProcessDpiAwarenessContextFn)::GetProcAddress(hUser32, "SetProcessDpiAwarenessContext");
         if (pSetDpi) {
-            pSetDpi((HANDLE)-4); // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2
+            pSetDpi((HANDLE)-4);
         }
     }
+
+    INITCOMMONCONTROLSEX icex;
+    icex.dwSize = sizeof(INITCOMMONCONTROLSEX);
+    icex.dwICC = ICC_BAR_CLASSES | ICC_TAB_CLASSES;
+    ::InitCommonControlsEx(&icex);
 
     WNDCLASSEXW wcex = { sizeof(WNDCLASSEXW) };
     wcex.style = CS_HREDRAW | CS_VREDRAW;
@@ -234,9 +334,9 @@ int APIENTRY wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPWSTR lpCmd
     HWND hWnd = ::CreateWindowExW(
         0,
         L"NotepadUltraClass",
-        L"Notepad Ultra",
+        L"Notepad Ultra Modern",
         WS_OVERLAPPEDWINDOW,
-        CW_USEDEFAULT, CW_USEDEFAULT, 1024, 720,
+        CW_USEDEFAULT, CW_USEDEFAULT, 1080, 720,
         NULL, NULL, hInstance, NULL
     );
 
