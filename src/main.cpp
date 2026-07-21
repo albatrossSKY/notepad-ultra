@@ -35,14 +35,12 @@ static void CreateNavigationToolbar(HWND hWnd) {
 
     ::SendMessageW(g_hToolbarWnd, TB_BUTTONSTRUCTSIZE, (WPARAM)sizeof(TBBUTTON), 0);
 
-    // Add standard system bitmap icons
     TBADDBITMAP tbab;
     tbab.hInst = HINST_COMMCTRL;
     tbab.nID = IDB_STD_SMALLCOLOR;
     ::SendMessageW(g_hToolbarWnd, TB_ADDBITMAP, 15, (LPARAM)&tbab);
 
-    // String table for buttons
-    wchar_t strings[] = L"New\0Open\0Save\0Save As\0Close\0Find\0Replace\0Undo\0Redo\0Duplicate\0Theme\0\0";
+    wchar_t strings[] = L"New\0Open\0Save\0Save As\0Close\0Find\0Replace\0Undo\0Redo\0Duplicate\0Format\0Theme\0\0";
     INT_PTR strOffset = ::SendMessageW(g_hToolbarWnd, TB_ADDSTRINGW, 0, (LPARAM)strings);
 
     TBBUTTON tbButtons[] = {
@@ -58,8 +56,9 @@ static void CreateNavigationToolbar(HWND hWnd) {
         { STD_UNDO,     IDM_EDIT_UNDO,      TBSTATE_ENABLED, BTNS_BUTTON | BTNS_SHOWTEXT, {0}, 0, strOffset + 7 },
         { STD_REDOW,    IDM_EDIT_REDO,      TBSTATE_ENABLED, BTNS_BUTTON | BTNS_SHOWTEXT, {0}, 0, strOffset + 8 },
         { STD_COPY,     IDM_EDIT_DUPLICATE, TBSTATE_ENABLED, BTNS_BUTTON | BTNS_SHOWTEXT, {0}, 0, strOffset + 9 },
+        { STD_PROPERTIES, IDM_EDIT_AUTOFORMAT, TBSTATE_ENABLED, BTNS_BUTTON | BTNS_SHOWTEXT, {0}, 0, strOffset + 10 },
         { 0, 0, TBSTATE_ENABLED, BTNS_SEP, {0}, 0, -1 },
-        { STD_PROPERTIES, IDM_VIEW_DARKTHEME, TBSTATE_ENABLED, BTNS_BUTTON | BTNS_SHOWTEXT, {0}, 0, strOffset + 10 }
+        { STD_PROPERTIES, IDM_VIEW_DARKTHEME, TBSTATE_ENABLED, BTNS_BUTTON | BTNS_SHOWTEXT, {0}, 0, strOffset + 11 }
     };
 
     ::SendMessageW(g_hToolbarWnd, TB_ADDBUTTONSW, sizeof(tbButtons) / sizeof(TBBUTTON), (LPARAM)tbButtons);
@@ -237,6 +236,13 @@ LRESULT CALLBACK MainWndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
             if (editor) {
                 editor->HighlightOccurrences();
             }
+        } else if (pnmh->code == SCN_MODIFIED) {
+            EditorView* editor = g_tabMgr.GetActiveEditor();
+            if (editor) {
+                if (editor->AutoDetectLanguage()) {
+                    UpdateStatusBar();
+                }
+            }
         } else if (pnmh->code == SCN_MARGINCLICK) {
             SCNotification* pSCN = (SCNotification*)lParam;
             if (pSCN->margin == 1) {
@@ -317,6 +323,7 @@ LRESULT CALLBACK MainWndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
         case IDM_EDIT_MOVEUP: if (editor) editor->MoveLineUp(); break;
         case IDM_EDIT_MOVEDOWN: if (editor) editor->MoveLineDown(); break;
 
+        case IDM_EDIT_AUTOFORMAT: if (editor) { editor->AutoFormatCode(); UpdateStatusBar(); } break;
         case IDM_EDIT_UPPERCASE: if (editor) editor->MakeUppercase(); break;
         case IDM_EDIT_LOWERCASE: if (editor) editor->MakeLowercase(); break;
         case IDM_EDIT_TRIMTRAILING: if (editor) editor->TrimTrailingWhitespace(); break;
@@ -360,9 +367,9 @@ LRESULT CALLBACK MainWndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 
         case IDM_HELP_ABOUT:
             ::MessageBoxW(hWnd,
-                L"Notepad Ultra v2.5 Modern\n\n"
+                L"Notepad Ultra v3.0 Ultra\n\n"
                 L"A lightweight, portable text editor built with Win32 API and Scintilla.\n"
-                L"Includes Navigation Toolbar, Tab Renaming, and Notepad++ Power Features.",
+                L"Features Auto Language Detection, Code Auto-Formatter, Custom Icon, and Toolbar.",
                 L"About Notepad Ultra", MB_OK | MB_ICONINFORMATION);
             break;
         }
@@ -402,7 +409,8 @@ int APIENTRY wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPWSTR lpCmd
     wcex.style = CS_HREDRAW | CS_VREDRAW;
     wcex.lpfnWndProc = MainWndProc;
     wcex.hInstance = hInstance;
-    wcex.hIcon = ::LoadIcon(NULL, IDI_APPLICATION);
+    wcex.hIcon = ::LoadIconW(hInstance, MAKEINTRESOURCEW(IDI_MAIN_ICON));
+    wcex.hIconSm = (HICON)::LoadImageW(hInstance, MAKEINTRESOURCEW(IDI_MAIN_ICON), IMAGE_ICON, 16, 16, LR_DEFAULTCOLOR);
     wcex.hCursor = ::LoadCursor(NULL, IDC_ARROW);
     wcex.hbrBackground = (HBRUSH)(COLOR_WINDOW + 1);
     wcex.lpszMenuName = MAKEINTRESOURCEW(IDR_MAIN_MENU);
@@ -413,7 +421,7 @@ int APIENTRY wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPWSTR lpCmd
     HWND hWnd = ::CreateWindowExW(
         0,
         L"NotepadUltraClass",
-        L"Notepad Ultra Modern",
+        L"Notepad Ultra",
         WS_OVERLAPPEDWINDOW,
         CW_USEDEFAULT, CW_USEDEFAULT, 1080, 720,
         NULL, NULL, hInstance, NULL

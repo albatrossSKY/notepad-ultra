@@ -4,6 +4,7 @@
 #define IDC_STATIC -1
 #endif
 
+#define IDI_MAIN_ICON           100
 #define IDR_MAIN_MENU           101
 #define IDR_ACCELERATOR         102
 #define IDD_FIND_REPLACE        103
@@ -39,6 +40,7 @@
 #define IDM_EDIT_TRIMTRAILING   40023
 #define IDM_EDIT_SORTLINES      40024
 #define IDM_EDIT_INSERTDATETIME 40025
+#define IDM_EDIT_AUTOFORMAT     40026
 
 #define IDM_VIEW_WRAP           40030
 #define IDM_VIEW_DARKTHEME      40031

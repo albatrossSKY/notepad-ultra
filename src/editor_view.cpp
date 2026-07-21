@@ -199,6 +199,78 @@ void EditorView::SetText(const std::string& text) {
     SendSci(SCI_SETTEXT, 0, (LPARAM)text.c_str());
     SendSci(SCI_EMPTYUNDOBUFFER);
     SendSci(SCI_SETSAVEPOINT);
+    AutoDetectLanguage();
+}
+
+bool EditorView::AutoDetectLanguage() {
+    std::string text = GetText();
+    if (text.length() < 5) return false;
+
+    std::string detected = "plain";
+
+    if (text.find("#include") != std::string::npos || text.find("int main(") != std::string::npos || text.find("std::") != std::string::npos) {
+        detected = "cpp";
+    } else if (text.find("def ") != std::string::npos || text.find("import ") != std::string::npos || text.find("if __name__ ==") != std::string::npos) {
+        detected = "python";
+    } else if (text.find("<!DOCTYPE html>") != std::string::npos || text.find("<html") != std::string::npos || text.find("</div>") != std::string::npos) {
+        detected = "html";
+    } else if (text.find("function ") != std::string::npos || text.find("const ") != std::string::npos || text.find("console.log(") != std::string::npos) {
+        detected = "javascript";
+    } else if ((text.find("{") != std::string::npos && text.find("\":") != std::string::npos) || (text.rfind("[", 0) == 0 && text.find("}") != std::string::npos)) {
+        detected = "json";
+    } else if (text.find("{") != std::string::npos && (text.find("color:") != std::string::npos || text.find("margin:") != std::string::npos)) {
+        detected = "css";
+    } else if (text.find("# ") != std::string::npos || text.find("## ") != std::string::npos) {
+        detected = "markdown";
+    }
+
+    if (detected != m_language && detected != "plain") {
+        SetLanguage(detected);
+        return true;
+    }
+    return false;
+}
+
+void EditorView::AutoFormatCode() {
+    SendSci(SCI_BEGINUNDOACTION);
+    TrimTrailingWhitespace();
+
+    std::string text = GetText();
+    std::stringstream ss(text);
+    std::string line;
+    std::string formattedText;
+    int indentLevel = 0;
+
+    while (std::getline(ss, line)) {
+        // Trim leading spaces
+        size_t start = line.find_first_not_of(" \t");
+        if (start != std::string::npos) {
+            line = line.substr(start);
+        } else {
+            line = "";
+        }
+
+        if (line.empty()) {
+            formattedText += "\r\n";
+            continue;
+        }
+
+        // Adjust indent for closing brackets
+        if (line[0] == '}' || line[0] == ')') {
+            if (indentLevel > 0) indentLevel--;
+        }
+
+        std::string indentStr(indentLevel * 4, ' ');
+        formattedText += indentStr + line + "\r\n";
+
+        // Adjust indent for opening brackets
+        if (line.back() == '{' || line.back() == '(') {
+            indentLevel++;
+        }
+    }
+
+    SetText(formattedText);
+    SendSci(SCI_ENDUNDOACTION);
 }
 
 bool EditorView::LoadFromFile(const std::wstring& filePath) {
@@ -222,7 +294,9 @@ bool EditorView::LoadFromFile(const std::wstring& filePath) {
         else if (ext == L"css") SetLanguage("css");
         else if (ext == L"md") SetLanguage("markdown");
         else if (ext == L"xml") SetLanguage("xml");
-        else SetLanguage("plain");
+        else AutoDetectLanguage();
+    } else {
+        AutoDetectLanguage();
     }
 
     return true;
@@ -280,12 +354,10 @@ void EditorView::SortLines() {
 
     std::vector<std::string> lines;
     for (int i = startLine; i <= endLine; ++i) {
-        LRESULT lineStart = SendSci(SCI_POSITIONFROMLINE, i);
         LRESULT lineLen = SendSci(SCI_LINELENGTH, i);
         std::string lineStr(lineLen, '\0');
         SendSci(SCI_GETLINE, i, (LPARAM)lineStr.data());
         
-        // Remove trailing \r or \n for clean sort comparison
         while (!lineStr.empty() && (lineStr.back() == '\r' || lineStr.back() == '\n')) {
             lineStr.pop_back();
         }

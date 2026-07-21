@@ -48,6 +48,9 @@ public:
     void SortLines();
     void InsertDateTime();
 
+    bool AutoDetectLanguage();
+    void AutoFormatCode();
+
     void ZoomIn();
     void ZoomOut();
     void ResetZoom();

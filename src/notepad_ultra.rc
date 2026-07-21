@@ -1,6 +1,8 @@
 #include <windows.h>
 #include "resource.h"
 
+IDI_MAIN_ICON ICON "src\\app_icon.ico"
+
 IDR_MAIN_MENU MENU
 BEGIN
     POPUP "&File"
@@ -27,6 +29,7 @@ BEGIN
         MENUITEM "Move Line Up\tAlt+Up",    IDM_EDIT_MOVEUP
         MENUITEM "Move Line Down\tAlt+Down",IDM_EDIT_MOVEDOWN
         MENUITEM SEPARATOR
+        MENUITEM "Auto-Format Code\tCtrl+Shift+F", IDM_EDIT_AUTOFORMAT
         MENUITEM "Convert to UPPERCASE\tCtrl+Shift+U", IDM_EDIT_UPPERCASE
         MENUITEM "Convert to lowercase\tCtrl+U",       IDM_EDIT_LOWERCASE
         MENUITEM "Trim Trailing Whitespace",          IDM_EDIT_TRIMTRAILING
@@ -88,6 +91,7 @@ BEGIN
     "F", IDM_EDIT_FIND,      VIRTKEY, CONTROL
     "H", IDM_EDIT_REPLACE,   VIRTKEY, CONTROL
     "D", IDM_EDIT_DUPLICATE, VIRTKEY, CONTROL
+    "F", IDM_EDIT_AUTOFORMAT, VIRTKEY, CONTROL, SHIFT
     "U", IDM_EDIT_UPPERCASE, VIRTKEY, CONTROL, SHIFT
     "U", IDM_EDIT_LOWERCASE, VIRTKEY, CONTROL
     VK_F5, IDM_EDIT_INSERTDATETIME, VIRTKEY
