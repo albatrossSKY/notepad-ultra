@@ -29,6 +29,7 @@ public:
     void CloseAllTabs();
     void SelectTab(int index);
 
+    void RenameTabFile(int index);
     void CopyFilePath(int index);
     void OpenContainingFolder(int index);
 

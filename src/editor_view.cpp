@@ -2,6 +2,7 @@
 #include <fstream>
 #include <sstream>
 #include <algorithm>
+#include <ctime>
 #include "SciLexer.h"
 #include "Lexilla.h"
 
@@ -64,22 +65,17 @@ void EditorView::SetupBaseStyles() {
     SendSci(SCI_STYLESETSIZE, STYLE_DEFAULT, 11);
     SendSci(SCI_STYLECLEARALL);
 
-    // Line number margin (margin 0)
     SendSci(SCI_SETMARGINTYPEN, 0, SC_MARGIN_NUMBER);
     SendSci(SCI_SETMARGINWIDTHN, 0, 48);
 
-    // Folding margin (margin 1)
     ConfigureFolding();
 
-    // Indentation guides
     SendSci(SCI_SETINDENTATIONGUIDES, SC_IV_LOOKBOTH);
 
-    // Caret line & tabs
     SendSci(SCI_SETCARETLINEVISIBLE, TRUE);
     SendSci(SCI_SETTABWIDTH, 4);
     SendSci(SCI_SETUSETABS, FALSE);
 
-    // Occurrence Indicator (Indicator 0)
     SendSci(SCI_INDICSETSTYLE, 0, INDIC_ROUNDBOX);
     SendSci(SCI_INDICSETFORE, 0, RGB(0, 122, 204));
     SendSci(SCI_INDICSETALPHA, 0, 80);
@@ -137,7 +133,6 @@ void EditorView::ApplyThemeStyles() {
     SendSci(SCI_SETCARETLINEBACK, caretLineBg);
     SendSci(SCI_SETCARETFORE, fg);
 
-    // Folding markers colors
     COLORREF foldBg = m_darkMode ? RGB(45, 45, 48) : RGB(220, 220, 220);
     COLORREF foldFg = m_darkMode ? RGB(160, 160, 160) : RGB(80, 80, 80);
     for (int i = 25; i <= 31; ++i) {
@@ -261,6 +256,62 @@ void EditorView::MoveLineDown() { SendSci(SCI_MOVESELECTEDLINESDOWN); }
 void EditorView::MakeUppercase() { SendSci(SCI_UPPERCASE); }
 void EditorView::MakeLowercase() { SendSci(SCI_LOWERCASE); }
 
+void EditorView::InsertDateTime() {
+    std::time_t now = std::time(nullptr);
+    struct tm timeInfo;
+    localtime_s(&timeInfo, &now);
+
+    char buffer[64];
+    std::strftime(buffer, sizeof(buffer), "%H:%M %Y-%m-%d", &timeInfo);
+    SendSci(SCI_REPLACESEL, 0, (LPARAM)buffer);
+}
+
+void EditorView::SortLines() {
+    LRESULT selStart = SendSci(SCI_GETSELECTIONSTART);
+    LRESULT selEnd = SendSci(SCI_GETSELECTIONEND);
+
+    int startLine = (int)SendSci(SCI_LINEFROMPOSITION, selStart);
+    int endLine = (int)SendSci(SCI_LINEFROMPOSITION, selEnd);
+
+    if (startLine == endLine) {
+        startLine = 0;
+        endLine = GetLineCount() - 1;
+    }
+
+    std::vector<std::string> lines;
+    for (int i = startLine; i <= endLine; ++i) {
+        LRESULT lineStart = SendSci(SCI_POSITIONFROMLINE, i);
+        LRESULT lineLen = SendSci(SCI_LINELENGTH, i);
+        std::string lineStr(lineLen, '\0');
+        SendSci(SCI_GETLINE, i, (LPARAM)lineStr.data());
+        
+        // Remove trailing \r or \n for clean sort comparison
+        while (!lineStr.empty() && (lineStr.back() == '\r' || lineStr.back() == '\n')) {
+            lineStr.pop_back();
+        }
+        lines.push_back(lineStr);
+    }
+
+    std::sort(lines.begin(), lines.end());
+
+    std::string sortedContent;
+    for (size_t i = 0; i < lines.size(); ++i) {
+        sortedContent += lines[i];
+        if (i < lines.size() - 1 || endLine < GetLineCount() - 1) {
+            sortedContent += "\r\n";
+        }
+    }
+
+    LRESULT replaceStart = SendSci(SCI_POSITIONFROMLINE, startLine);
+    LRESULT replaceEnd = SendSci(SCI_POSITIONFROMLINE, endLine) + SendSci(SCI_LINELENGTH, endLine);
+
+    SendSci(SCI_BEGINUNDOACTION);
+    SendSci(SCI_SETTARGETSTART, replaceStart);
+    SendSci(SCI_SETTARGETEND, replaceEnd);
+    SendSci(SCI_REPLACETARGET, sortedContent.length(), (LPARAM)sortedContent.c_str());
+    SendSci(SCI_ENDUNDOACTION);
+}
+
 void EditorView::TrimTrailingWhitespace() {
     SendSci(SCI_BEGINUNDOACTION);
     int lineCount = GetLineCount();
@@ -314,7 +365,6 @@ void EditorView::HighlightOccurrences() {
     LRESULT selEnd = SendSci(SCI_GETSELECTIONEND);
     LRESULT docLen = SendSci(SCI_GETTEXTLENGTH);
 
-    // Clear previous indicators
     SendSci(SCI_SETINDICATORCURRENT, 0);
     SendSci(SCI_INDICATORCLEARRANGE, 0, docLen);
 

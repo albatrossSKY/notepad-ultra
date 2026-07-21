@@ -11,9 +11,56 @@
 #define TIMER_AUTOSAVE 1001
 
 static HWND g_hMainWnd = NULL;
+static HWND g_hToolbarWnd = NULL;
 static HWND g_hStatusWnd = NULL;
 static TabManager g_tabMgr;
 static bool g_darkMode = true;
+
+#ifndef IDB_STD_SMALLCOLOR
+#define IDB_STD_SMALLCOLOR 0
+#endif
+
+static void CreateNavigationToolbar(HWND hWnd) {
+    HINSTANCE hInstance = (HINSTANCE)::GetWindowLongPtr(hWnd, GWLP_HINSTANCE);
+
+    g_hToolbarWnd = ::CreateWindowExW(
+        0, TOOLBARCLASSNAMEW, NULL,
+        WS_CHILD | WS_VISIBLE | TBSTYLE_FLAT | TBSTYLE_TOOLTIPS | CCS_NORESIZE | CCS_NODIVIDER,
+        0, 0, 0, 0,
+        hWnd, (HMENU)IDC_TOOLBAR,
+        hInstance, NULL
+    );
+
+    if (!g_hToolbarWnd) return;
+
+    ::SendMessageW(g_hToolbarWnd, TB_BUTTONSTRUCTSIZE, (WPARAM)sizeof(TBBUTTON), 0);
+
+    // Add standard system bitmap icons
+    TBADDBITMAP tbab;
+    tbab.hInst = HINST_COMMCTRL;
+    tbab.nID = IDB_STD_SMALLCOLOR;
+    ::SendMessageW(g_hToolbarWnd, TB_ADDBITMAP, 0, (LPARAM)&tbab);
+
+    TBBUTTON tbButtons[] = {
+        { STD_FILENEW, IDM_FILE_NEW, TBSTATE_ENABLED, BTNS_BUTTON, {0}, 0, (INT_PTR)L"New File" },
+        { STD_FILEOPEN, IDM_FILE_OPEN, TBSTATE_ENABLED, BTNS_BUTTON, {0}, 0, (INT_PTR)L"Open File" },
+        { STD_FILESAVE, IDM_FILE_SAVE, TBSTATE_ENABLED, BTNS_BUTTON, {0}, 0, (INT_PTR)L"Save" },
+        { STD_FILESAVE, IDM_FILE_SAVEAS, TBSTATE_ENABLED, BTNS_BUTTON, {0}, 0, (INT_PTR)L"Save As" },
+        { STD_DELETE, IDM_FILE_CLOSE, TBSTATE_ENABLED, BTNS_BUTTON, {0}, 0, (INT_PTR)L"Close Tab" },
+        { 0, 0, TBSTATE_ENABLED, BTNS_SEP, {0}, 0, 0 },
+        { STD_FIND, IDM_EDIT_FIND, TBSTATE_ENABLED, BTNS_BUTTON, {0}, 0, (INT_PTR)L"Find" },
+        { STD_REPLACE, IDM_EDIT_REPLACE, TBSTATE_ENABLED, BTNS_BUTTON, {0}, 0, (INT_PTR)L"Replace" },
+        { 0, 0, TBSTATE_ENABLED, BTNS_SEP, {0}, 0, 0 },
+        { STD_UNDO, IDM_EDIT_UNDO, TBSTATE_ENABLED, BTNS_BUTTON, {0}, 0, (INT_PTR)L"Undo" },
+        { STD_REDOW, IDM_EDIT_REDO, TBSTATE_ENABLED, BTNS_BUTTON, {0}, 0, (INT_PTR)L"Redo" },
+        { STD_COPY, IDM_EDIT_DUPLICATE, TBSTATE_ENABLED, BTNS_BUTTON, {0}, 0, (INT_PTR)L"Duplicate Line" },
+        { 0, 0, TBSTATE_ENABLED, BTNS_SEP, {0}, 0, 0 },
+        { STD_PROPERTIES, IDM_VIEW_DARKTHEME, TBSTATE_ENABLED, BTNS_BUTTON, {0}, 0, (INT_PTR)L"Toggle Theme" }
+    };
+
+    ::SendMessageW(g_hToolbarWnd, TB_ADDBUTTONSW, sizeof(tbButtons) / sizeof(TBBUTTON), (LPARAM)tbButtons);
+    ::SendMessageW(g_hToolbarWnd, TB_AUTOSIZE, 0, 0);
+}
 
 static void UpdateStatusBar() {
     if (!g_hStatusWnd) return;
@@ -81,9 +128,11 @@ LRESULT CALLBACK MainWndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
     switch (uMsg) {
     case WM_CREATE: {
         g_hMainWnd = hWnd;
+
+        CreateNavigationToolbar(hWnd);
         g_tabMgr.Create(hWnd, IDC_TABCONTROL);
 
-        // Create Status Bar
+        // Status Bar
         g_hStatusWnd = ::CreateWindowExW(
             0, STATUSCLASSNAMEW, NULL,
             WS_CHILD | WS_VISIBLE | SBARS_SIZEGRIP,
@@ -95,7 +144,7 @@ LRESULT CALLBACK MainWndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
         int sbParts[4] = { 160, 360, 480, -1 };
         ::SendMessageW(g_hStatusWnd, SB_SETPARTS, 4, (LPARAM)sbParts);
 
-        // Initialize Session Manager & Restore Session
+        // Restore Session
         SessionManager::Instance().Initialize();
         if (!SessionManager::Instance().RestoreSession(&g_tabMgr)) {
             g_tabMgr.AddTab();
@@ -110,6 +159,14 @@ LRESULT CALLBACK MainWndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
         int width = LOWORD(lParam);
         int height = HIWORD(lParam);
 
+        int toolbarHeight = 0;
+        if (g_hToolbarWnd) {
+            ::SendMessageW(g_hToolbarWnd, TB_AUTOSIZE, 0, 0);
+            RECT rcTb;
+            ::GetWindowRect(g_hToolbarWnd, &rcTb);
+            toolbarHeight = rcTb.bottom - rcTb.top;
+        }
+
         int statusHeight = 0;
         if (g_hStatusWnd) {
             ::SendMessageW(g_hStatusWnd, WM_SIZE, 0, 0);
@@ -118,7 +175,7 @@ LRESULT CALLBACK MainWndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
             statusHeight = rcStatus.bottom - rcStatus.top;
         }
 
-        g_tabMgr.SetBounds(0, 0, width, height - statusHeight);
+        g_tabMgr.SetBounds(0, toolbarHeight, width, height - toolbarHeight - statusHeight);
         UpdateStatusBar();
         return 0;
     }
@@ -142,18 +199,32 @@ LRESULT CALLBACK MainWndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
                 POINT pt;
                 ::GetCursorPos(&pt);
                 g_tabMgr.ShowContextMenu(pt);
+            } else if (pnmh->code == NM_CLICK) {
+                if (::GetAsyncKeyState(VK_MBUTTON) & 0x8000) {
+                    POINT pt;
+                    ::GetCursorPos(&pt);
+                    POINT ptClient = pt;
+                    ::ScreenToClient(g_tabMgr.GetHWND(), &ptClient);
+                    int tabIdx = g_tabMgr.HitTestTab(ptClient);
+                    if (tabIdx >= 0) {
+                        g_tabMgr.CloseTab(tabIdx);
+                        UpdateStatusBar();
+                    }
+                }
             } else if (pnmh->code == NM_DBLCLK) {
                 POINT pt;
                 ::GetCursorPos(&pt);
                 POINT ptClient = pt;
                 ::ScreenToClient(g_tabMgr.GetHWND(), &ptClient);
-                if (g_tabMgr.HitTestTab(ptClient) < 0) {
+                int tabIdx = g_tabMgr.HitTestTab(ptClient);
+                if (tabIdx >= 0) {
+                    g_tabMgr.RenameTabFile(tabIdx);
+                } else {
                     g_tabMgr.AddTab();
                 }
             }
         }
 
-        // Scintilla notifications
         if (pnmh->code == SCN_UPDATEUI) {
             UpdateStatusBar();
             EditorView* editor = g_tabMgr.GetActiveEditor();
@@ -162,7 +233,7 @@ LRESULT CALLBACK MainWndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
             }
         } else if (pnmh->code == SCN_MARGINCLICK) {
             SCNotification* pSCN = (SCNotification*)lParam;
-            if (pSCN->margin == 1) { // Folding margin
+            if (pSCN->margin == 1) {
                 EditorView* editor = g_tabMgr.GetActiveEditor();
                 if (editor) {
                     ::SendMessage(editor->GetHWND(), SCI_TOGGLEFOLD, ::SendMessage(editor->GetHWND(), SCI_LINEFROMPOSITION, pSCN->position, 0), 0);
@@ -243,6 +314,8 @@ LRESULT CALLBACK MainWndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
         case IDM_EDIT_UPPERCASE: if (editor) editor->MakeUppercase(); break;
         case IDM_EDIT_LOWERCASE: if (editor) editor->MakeLowercase(); break;
         case IDM_EDIT_TRIMTRAILING: if (editor) editor->TrimTrailingWhitespace(); break;
+        case IDM_EDIT_SORTLINES: if (editor) editor->SortLines(); break;
+        case IDM_EDIT_INSERTDATETIME: if (editor) editor->InsertDateTime(); break;
 
         case IDM_EDIT_FIND:
             SearchDialog::Instance().Show(hWnd, &g_tabMgr, false);
@@ -281,9 +354,9 @@ LRESULT CALLBACK MainWndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 
         case IDM_HELP_ABOUT:
             ::MessageBoxW(hWnd,
-                L"Notepad Ultra v2.0 Modern\n\n"
+                L"Notepad Ultra v2.5 Modern\n\n"
                 L"A lightweight, portable text editor built with Win32 API and Scintilla.\n"
-                L"Combines Notepad speed with Notepad++ power features.",
+                L"Includes Navigation Toolbar, Tab Renaming, and Notepad++ Power Features.",
                 L"About Notepad Ultra", MB_OK | MB_ICONINFORMATION);
             break;
         }
@@ -316,7 +389,7 @@ int APIENTRY wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPWSTR lpCmd
 
     INITCOMMONCONTROLSEX icex;
     icex.dwSize = sizeof(INITCOMMONCONTROLSEX);
-    icex.dwICC = ICC_BAR_CLASSES | ICC_TAB_CLASSES;
+    icex.dwICC = ICC_BAR_CLASSES | ICC_TAB_CLASSES | ICC_COOL_CLASSES;
     ::InitCommonControlsEx(&icex);
 
     WNDCLASSEXW wcex = { sizeof(WNDCLASSEXW) };

@@ -8,6 +8,7 @@
 #define IDR_ACCELERATOR         102
 #define IDD_FIND_REPLACE        103
 #define IDR_TAB_CONTEXT_MENU    104
+#define IDD_RENAME              105
 
 // Toolbar & Statusbar Controls
 #define IDC_TOOLBAR             2001
@@ -36,6 +37,8 @@
 #define IDM_EDIT_UPPERCASE      40021
 #define IDM_EDIT_LOWERCASE      40022
 #define IDM_EDIT_TRIMTRAILING   40023
+#define IDM_EDIT_SORTLINES      40024
+#define IDM_EDIT_INSERTDATETIME 40025
 
 #define IDM_VIEW_WRAP           40030
 #define IDM_VIEW_DARKTHEME      40031
@@ -59,6 +62,7 @@
 #define IDM_TAB_CLOSEALL        40052
 #define IDM_TAB_COPYPATH        40053
 #define IDM_TAB_OPENEXPLORER    40054
+#define IDM_TAB_RENAME          40055
 
 #define IDM_HELP_ABOUT          40060
 
@@ -72,3 +76,4 @@
 #define IDC_BTN_REPLACE         1007
 #define IDC_BTN_REPLACEALL      1008
 #define IDC_MATCH_STATUS        1009
+#define IDC_RENAME_INPUT        1010

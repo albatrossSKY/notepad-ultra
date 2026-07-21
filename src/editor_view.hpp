@@ -45,6 +45,8 @@ public:
     void MakeUppercase();
     void MakeLowercase();
     void TrimTrailingWhitespace();
+    void SortLines();
+    void InsertDateTime();
 
     void ZoomIn();
     void ZoomOut();
@@ -63,13 +65,11 @@ public:
     void ToggleFolding();
     bool IsFoldingEnabled() const { return m_foldingEnabled; }
 
-    // Status Info Helpers
     int GetCaretLine() const;
     int GetCaretColumn() const;
     int GetLineCount() const;
     int GetTextLength() const;
 
-    // Occurrence Highlighting & Search
     void HighlightOccurrences();
     bool FindNext(const std::string& findText, bool matchCase, bool wholeWord, bool useRegex, bool searchDown);
     bool ReplaceCurrent(const std::string& findText, const std::string& replaceText, bool matchCase, bool wholeWord, bool useRegex);

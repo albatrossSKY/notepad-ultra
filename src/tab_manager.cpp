@@ -2,6 +2,33 @@
 #include "resource.h"
 #include <shellapi.h>
 
+static INT_PTR CALLBACK RenameDlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM lParam) {
+    static std::wstring* pOutName = nullptr;
+
+    switch (uMsg) {
+    case WM_INITDIALOG:
+        pOutName = (std::wstring*)lParam;
+        if (pOutName) {
+            ::SetDlgItemTextW(hDlg, IDC_RENAME_INPUT, pOutName->c_str());
+        }
+        return TRUE;
+
+    case WM_COMMAND:
+        if (LOWORD(wParam) == IDOK) {
+            wchar_t buffer[MAX_PATH] = { 0 };
+            ::GetDlgItemTextW(hDlg, IDC_RENAME_INPUT, buffer, MAX_PATH);
+            if (pOutName) *pOutName = buffer;
+            ::EndDialog(hDlg, IDOK);
+            return TRUE;
+        } else if (LOWORD(wParam) == IDCANCEL) {
+            ::EndDialog(hDlg, IDCANCEL);
+            return TRUE;
+        }
+        break;
+    }
+    return FALSE;
+}
+
 TabManager::TabManager() {}
 TabManager::~TabManager() {}
 
@@ -141,6 +168,36 @@ void TabManager::SelectTab(int index) {
     LayoutEditors();
 }
 
+void TabManager::RenameTabFile(int index) {
+    TabItem* item = GetTabItem(index);
+    if (!item) return;
+
+    std::wstring newName = item->title;
+    HINSTANCE hInstance = (HINSTANCE)::GetWindowLongPtr(m_hParentWnd, GWLP_HINSTANCE);
+    INT_PTR res = ::DialogBoxParamW(hInstance, MAKEINTRESOURCEW(IDD_RENAME), m_hParentWnd, RenameDlgProc, (LPARAM)&newName);
+
+    if (res == IDOK && !newName.empty() && newName != item->title) {
+        if (!item->filePath.empty()) {
+            size_t slashPos = item->filePath.find_last_of(L"\\/");
+            if (slashPos != std::wstring::npos) {
+                std::wstring dirPath = item->filePath.substr(0, slashPos + 1);
+                std::wstring newPath = dirPath + newName;
+                if (::MoveFileW(item->filePath.c_str(), newPath.c_str())) {
+                    item->filePath = newPath;
+                    if (item->editor) item->editor->SetFilePath(newPath);
+                }
+            }
+        }
+        item->title = newName;
+        item->isUntitled = item->filePath.empty();
+
+        TCITEMW tci;
+        tci.mask = TCIF_TEXT;
+        tci.pszText = (LPWSTR)item->title.c_str();
+        TabCtrl_SetItem(m_hTabWnd, index, &tci);
+    }
+}
+
 void TabManager::CopyFilePath(int index) {
     TabItem* item = GetTabItem(index);
     if (!item || item->filePath.empty()) return;
@@ -221,6 +278,7 @@ void TabManager::ShowContextMenu(POINT ptScreen) {
     if (hSubMenu) {
         int cmd = ::TrackPopupMenu(hSubMenu, TPM_RETURNCMD | TPM_RIGHTBUTTON, ptScreen.x, ptScreen.y, 0, m_hParentWnd, NULL);
         switch (cmd) {
+        case IDM_TAB_RENAME: RenameTabFile(index); break;
         case IDM_TAB_CLOSE: CloseTab(index); break;
         case IDM_TAB_CLOSEOTHERS: CloseOtherTabs(index); break;
         case IDM_TAB_CLOSEALL: CloseAllTabs(); break;
